@@ -7,7 +7,7 @@
   "scripts": { "test": "node --test test/*.test.js" },
   "dependencies": {
     "@azure/functions": "4.17.1",
-    "mongoose": "8.24.10"
+    "mongoose": "9.13.3"
   },
-  "devDependencies": { "mongodb-memory-server": "11.4.0" }
+  "devDependencies": { "mongodb-memory-server": "12.0.0" }
 }
