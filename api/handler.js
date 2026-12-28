@@ -4,7 +4,7 @@ const { users, roles, questions, invoiceFrom, purchases } = require('./demo');
 const A = require('./accounts');
 const R = require('./retention');
 function createHandler({ prepare = database, limit = 120, authLimit = 20, now = Date.now, secure = true, accountLimit = 100 } = {}) {
-  let windowStart = now(), count = 0, authCount = 0, hashing = 0;
+  let windowStart = now(), count = 0, authCount = 0, signupCount = 0, hashing = 0;
   const reply = (status, message, data = null, cookie) => ({
     status,
     headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...(cookie ? { 'Set-Cookie': cookie } : {}) },
@@ -18,7 +18,7 @@ function createHandler({ prepare = database, limit = 120, authLimit = 20, now = 
   return async request => {
     if (process.env.DEMO_MAINTENANCE === 'true') return reply(503, 'Demo maintenance in progress.');
     const time = now();
-    if (time - windowStart >= 60000) { windowStart = time; count = 0; authCount = 0; }
+    if (time - windowStart >= 60000) { windowStart = time; count = 0; authCount = 0; signupCount = 0; }
     if (++count > limit) return reply(429, 'The demo is busy. Try again in a minute.');
     try {
       const method = request.method;
@@ -41,6 +41,11 @@ function createHandler({ prepare = database, limit = 120, authLimit = 20, now = 
         const { db } = await prepare();
         await db.command({ ping: 1 });
         return { ...reply(200, 'Healthy.'), jsonBody: { status: 'ok' } };
+      }
+      if (method === 'POST' && path === '/session/register' && ++signupCount > 6) {
+        const limited = reply(429, 'The demo signup limit was reached. Please wait a minute.');
+        limited.headers['Retry-After'] = String(Math.max(1, Math.ceil((60000 - (time - windowStart)) / 1000)));
+        return limited;
       }
       const { collection } = await prepare();
       await R.cleanup(collection, time);
