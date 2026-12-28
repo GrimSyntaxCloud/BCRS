@@ -43,9 +43,7 @@ Angular browser app → /api → Node.js Azure Functions → Cosmos DB (MongoDB 
 - **Storage:** Azure database `portfolio-demos`, collection `bcrs_demo` (local defaults remain `bcrs-demo` / `demo`). Each account document owns
   its profile, sessions, and invoices. A separate registry document reserves
   usernames and bounds registrations; a guest document holds the shared samples.
-- **Deployment:** GitHub Actions tests, builds, and packages pull requests. An
-  enabled deployment from `main` publishes to Azure Static Web Apps and checks a
-  real database ping. CI does not create cloud resources.
+- **Deployment:** GitHub Actions tests, builds, and packages pull requests. Legacy Static Web Apps deployment is manual-only and opted out by default. CI does not create cloud resources.
 
 | Location | Purpose |
 | --- | --- |
@@ -121,7 +119,7 @@ patched compatible versions. Recheck those overrides when upgrading the CLI.
 - The demo accepts up to 100 accounts and retains each account’s latest 50 invoices.
   Use fictional details. Email recovery and a production administration system
   are not implemented; the guest admin screens are examples only.
-- Azure uses Static Web Apps Free and a shared 400 RU/s database pool in the Cosmos
+- Azure uses App Service Linux Free and a shared 400 RU/s database pool in the Cosmos
   free-tier account. Keep the subscription spending limit enabled. Free Trial
   expiration can make the live demo unavailable; local development remains available.
 - Angular 22 and its UI libraries use patched, locked dependencies. CI audits the
@@ -130,6 +128,11 @@ patched compatible versions. Recheck those overrides when upgrading the CLI.
 - The retired Atlas-backed server has been removed from the current source.
   See [the setup guide](docs/azure-demo.md#original-database) for the status of
   historical credentials; the app does not connect to the original Atlas database.
+
+
+### Current hosting
+
+The live service now runs on Azure App Service Linux Free (F1), Node.js 22, with an existing shared free-tier Cosmos DB MongoDB 7.0 database. The operator-managed App Service startup wrapper and root-layout package are separate from the legacy Static Web Apps adapter/package. This source PR does not publish that wrapper or configure the cloud. Build on Linux with Node 22 and the locked production dependencies, preserve the verified hosted wrapper and its HTTPS/session behavior, and verify the public health route and application flow before updating live links. The existing SWA package remains a CI artifact; its deployment is manual-only and also requires explicit `LEGACY_SWA_DEPLOY_ENABLED=true`. Do not use it as an App Service ZIP. The scheduled cleanup workflow remains paused.
 
 ## Shared demo database and 96-hour retention
 
@@ -145,6 +148,6 @@ The API rejects expired data at the deadline. `.github/workflows/cleanup.yml` al
 
 Use Node.js 22.22.3 or newer in the Node 22 release line. The frontend uses Angular 22 with TypeScript 6.0; Angular, Material/CDK, and (where used) ngx-cookie-service must stay compatible. Dependabot groups their minor/patch updates. Future framework majors require a reviewed `ng update` migration, and TypeScript 6.1+ is deferred until the Angular compiler supports it. Other compatible updates and security scanning remain enabled.
 
-Before merging an upgrade, require the pull-request workflow to pass dependency audits, existing tests, and the production build. Main-branch deployment also waits for those checks. The hosting tier, backend, demo seed data, and 96-hour visitor-data cleanup are unchanged.
+Before merging an upgrade, require the pull-request workflow to pass dependency audits, existing tests, and the production build. A main-branch merge does not publish the App Service package. Demo seed data and 96-hour visitor-data expiry remain unchanged.
 
 PrimeNG has been removed: inline messages use Angular templates, tables use semantic HTML, confirmations use Angular Material, and BCRS charts use Chart.js directly. These replacements require no license key, paid account, or annual renewal.
