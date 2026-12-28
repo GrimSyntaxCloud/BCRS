@@ -1,4 +1,4 @@
-const { test, before, after } = require('node:test');
+const { test, before, beforeEach, after } = require('node:test');
 const assert = require('node:assert/strict');
 const mongoose = require('mongoose');
 const { MongoMemoryServer } = require('mongodb-memory-server');
@@ -23,8 +23,8 @@ before(async () => {
     { _id: 'shared-demo', userName: 'demo', guest: true, profile: users[0], invoices: seedInvoices(), sessions: [] },
     { _id: 'account-registry', names: [] },
   ]);
-  handler = createHandler({ prepare: async () => ({ db, collection }), limit: 1000, authLimit: 1000 });
 });
+beforeEach(() => { handler = createHandler({ prepare: async () => ({ db, collection }), limit: 1000, authLimit: 1000 }); });
 after(async () => { await mongoose.disconnect(); await mongo?.stop(); });
 test('registration persists hashed credentials, canonical usernames and server-assigned roles', async () => {
   const result = await call('POST', '/session/register', registration('Alice'));
@@ -205,4 +205,16 @@ test('fixed 96-hour expiry removes visitors and guest additions, preserves seeds
   assert.deepEqual((await isolated.findOne({_id:'account-registry'})).names,[]);
   assert.equal((await call('POST','/session/register',registration('expiryuser'),'',target)).status,201);
   assert.equal((await R.cleanup(isolated,clock)).accountsDeleted,0);
+});
+
+test('signup-specific limit is six per minute, with retry header and independent reads', async () => {
+  let clock = Date.now();
+  const target = createHandler({ prepare: async () => ({ db, collection }), now: () => clock });
+  for (let i = 0; i < 6; i++) assert.equal((await call('POST', '/session/register', {}, '', target)).status, 400);
+  const denied = await call('POST', '/session/register', {}, '', target);
+  assert.equal(denied.status, 429);
+  assert.equal(denied.headers['Retry-After'], '60');
+  assert.equal((await call('GET', '/health', undefined, '', target)).status, 200);
+  clock += 60000;
+  assert.equal((await call('POST', '/session/register', {}, '', target)).status, 400);
 });
