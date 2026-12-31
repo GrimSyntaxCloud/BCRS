@@ -11,6 +11,9 @@ concurrency:
   cancel-in-progress: true
 jobs:
   checks:
+    outputs:
+      package-sha256: ${{ steps.package-digest.outputs.sha256 }}
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -34,19 +37,32 @@ jobs:
       - run: npm run build
       - run: az bicep build --file infra/main.bicep --outfile /tmp/bcrs-arm.json
       - run: npm run package:azure
+      - name: Record package digest
+        id: package-digest
+        run: echo "sha256=$(sha256sum bcrs.zip | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
+        id: upload
         with:
           name: bcrs
           path: bcrs.zip
           retention-days: 3
+  verify-artifact:
+    needs: checks
+    runs-on: ubuntu-latest
+    steps:
       - name: Verify uploaded package
         uses: actions/download-artifact@v8
         with:
-          name: bcrs
+          artifact-ids: ${{ needs.checks.outputs.artifact-id }}
           path: verified-artifact
-      - run: cmp bcrs.zip verified-artifact/bcrs.zip && unzip -tq verified-artifact/bcrs.zip
+      - name: Verify package bytes and integrity
+        env:
+          EXPECTED_SHA256: ${{ needs.checks.outputs.package-sha256 }}
+        run: |
+          echo "$EXPECTED_SHA256  verified-artifact/bcrs.zip" | sha256sum -c -
+          unzip -tq verified-artifact/bcrs.zip
   deploy:
-    needs: checks
+    needs: [checks, verify-artifact]
     if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && vars.LEGACY_SWA_DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
